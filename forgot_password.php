@@ -1,6 +1,7 @@
 <?php
 require 'config/database.php';
 require 'config/auth.php';
+require 'config/mailer.php';
 
 // Tabel dibuat otomatis agar database lama tidak perlu di-import ulang.
 $pdo->exec("CREATE TABLE IF NOT EXISTS password_resets (
@@ -17,6 +18,12 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS password_resets (
 $message = '';
 $error = '';
 $devLink = '';
+$host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+$isLocal = in_array(strtolower(preg_replace('/:\d+$/', '', $host)), ['localhost', '127.0.0.1'], true);
+// Mode demo: tautan reset ditampilkan di layar (tanpa email). Otomatis di localhost,
+// di hosting harus dinyalakan sendiri lewat 'reset_demo' => true di config.local.php.
+// Jangan dibiarkan nyala terus: siapa pun yang tahu email akun bisa mereset password-nya.
+$demoMode = $isLocal || !empty($config['reset_demo']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = strtolower(trim($_POST['email'] ?? ''));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -32,28 +39,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Batasi permintaan berulang untuk akun yang sama.
             $recent = $pdo->prepare('SELECT id FROM password_resets WHERE user_id = ? AND created_at > (NOW() - INTERVAL 60 SECOND) LIMIT 1');
             $recent->execute([$user['id']]);
-            if (!$recent->fetch()) {
+            if ($recent->fetch()) {
+                if ($demoMode) { $message = ''; $error = 'Tautan baru saja dibuat. Tunggu 1 menit sebelum meminta lagi.'; }
+            } else {
                 $pdo->prepare('DELETE FROM password_resets WHERE expires_at < NOW() OR user_id = ?')->execute([$user['id']]);
                 $token = bin2hex(random_bytes(32));
                 $hash = hash('sha256', $token);
-                $insert = $pdo->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))');
+                $insert = $pdo->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))');
                 $insert->execute([$user['id'], $hash]);
 
-                $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-                $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+                $scheme = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
                 $basePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
                 $resetUrl = $scheme . '://' . $host . $basePath . '/reset_password.php?token=' . urlencode($token);
                 $subject = 'Reset Password TaskMate';
-                $body = "Halo {$user['name']},\n\nGunakan tautan berikut untuk membuat password baru (berlaku 15 menit dan hanya bisa digunakan sekali):\n\n{$resetUrl}\n\nJika kamu tidak meminta reset password, abaikan email ini.";
+                $body = "Halo {$user['name']},\n\nGunakan tautan berikut untuk membuat password baru (berlaku 1 jam dan hanya bisa digunakan sekali):\n\n{$resetUrl}\n\nJika kamu tidak meminta reset password, abaikan email ini.";
                 $headers = "From: TaskMate <no-reply@localhost>\r\nContent-Type: text/plain; charset=UTF-8";
 
-                // Localhost: tampilkan tautan hanya untuk pengujian lokal.
-                // Hosting: konfigurasi mail() / SMTP terlebih dahulu agar tautan dikirim melalui email.
-                $isLocal = in_array(strtolower($host), ['localhost', '127.0.0.1']);
-                if ($isLocal) {
-                    $devLink = $resetUrl;
-                } else {
-                    @mail($user['email'], $subject, $body, $headers);
+                // 1) SMTP (misalnya Gmail) diatur di config.local.php -> kirim email.
+                // 2) Belum diatur / gagal kirim, tapi mode demo nyala -> tampilkan tautan di layar.
+                // 3) Selain itu coba mail() bawaan hosting (di InfinityFree tidak terkirim).
+                $sent = false;
+                if (smtp_configured($config)) {
+                    $sent = send_mail($config, $user['email'], $user['name'], $subject, $body, $mailError);
+                    if (!$sent) error_log('TaskMate reset email gagal: ' . $mailError);
+                }
+                if (!$sent) {
+                    if ($demoMode) $devLink = $resetUrl;
+                    else @mail($user['email'], $subject, $body, $headers);
                 }
             }
         }
@@ -70,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php if ($error): ?><p class="error"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
     <?php if ($message): ?><p class="success-message"><?= htmlspecialchars($message, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
     <?php if ($devLink): ?>
-        <div class="dev-reset-box"><strong>Mode pengujian localhost</strong><p>Pengiriman email belum dikonfigurasi. Buka tautan reset ini untuk melanjutkan:</p><a class="dev-reset-link" href="<?= htmlspecialchars($devLink, ENT_QUOTES, 'UTF-8') ?>">Reset password TaskMate</a><small>Tautan berlaku 15 menit dan hanya dapat digunakan sekali.</small></div>
+        <div class="dev-reset-box"><strong>Mode demo</strong><p>Email belum dikonfigurasi, jadi tautan reset ditampilkan di sini. Buka tautan ini untuk membuat password baru:</p><a class="dev-reset-link" href="<?= htmlspecialchars($devLink, ENT_QUOTES, 'UTF-8') ?>">Reset password TaskMate</a><small>Tautan berlaku 1 jam dan hanya dapat digunakan sekali.</small></div>
     <?php endif; ?>
     <label for="email">Email</label>
     <input id="email" type="email" name="email" required autocomplete="email" placeholder="nama@email.com" value="<?= htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>">

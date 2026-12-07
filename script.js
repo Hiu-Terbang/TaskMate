@@ -3,7 +3,6 @@ const currentView = document.body.dataset.view || 'dashboard';
 const taskForm = $('task-form');
 const taskDeadline = $('task-deadline');
 let tasks = [];
-let filter = 'all';
 let editingId = null;
 
 function isoToday() {
@@ -83,31 +82,10 @@ function makeTaskCard(task, options = {}) {
     content.append(heading, date, meta);
     article.append(checkbox, content);
 
-    if (options.actions) {
-        const actions = document.createElement('div');
-        actions.className = 'task-actions';
-        const edit = document.createElement('button');
-        edit.className = 'edit-btn';
-        edit.type = 'button';
-        edit.innerHTML = '<iconify-icon icon="solar:pen-2-linear" aria-hidden="true"></iconify-icon>Edit';
-        edit.onclick = () => startEdit(task);
-        const del = document.createElement('button');
-        del.className = 'delete-btn';
-        del.type = 'button';
-        del.innerHTML = '<iconify-icon icon="solar:trash-bin-minimalistic-linear" aria-hidden="true"></iconify-icon>';
-        del.setAttribute('aria-label', 'Hapus tugas');
-        del.onclick = async () => {
-            if (!confirm('Hapus tugas ini?')) return;
-            try { await api('api/tasks.php', 'DELETE', { id: task.id }); await loadTasks(); }
-            catch (error) { alert(error.message); }
-        };
-        actions.append(edit, del);
-        article.append(actions);
-    }
     return article;
 }
 async function changeTask(task, completed) {
-    try { await api('api/tasks.php', 'PATCH', { id: task.id, completed }); await loadTasks(); }
+    try { await api('api/tasks.php', 'PATCH', { id: task.id, completed }); await refresh(); }
     catch (error) { alert(error.message); }
 }
 function renderDashboard() {
@@ -132,13 +110,30 @@ function renderDashboard() {
     $('dashboard-empty').classList.toggle('hidden', list.length > 0);
     list.forEach(task => upcoming.append(makeTaskCard(task, { deadline: true })));
 }
-function renderTasks() {
-    const items = $('task-items');
-    items.replaceChildren();
-    const shown = tasks.filter(task => filter === 'pending' ? !task.completed :
-        filter === 'completed' ? task.completed : true);
-    $('empty-state').classList.toggle('hidden', shown.length > 0);
-    shown.forEach(task => items.append(makeTaskCard(task, { actions: true })));
+// Halaman Semua Tugas dirender PHP (sorting + paging di server), JS cukup memasang aksi di tiap baris.
+function initTaskTable() {
+    document.querySelectorAll('.task-row').forEach(row => {
+        const task = {
+            id: Number(row.dataset.id),
+            title: row.dataset.title,
+            category: row.dataset.category,
+            deadline: row.dataset.deadline,
+            completed: row.dataset.completed === '1'
+        };
+        if (!task.completed && task.deadline < isoToday()) {
+            const late = document.createElement('span');
+            late.className = 'deadline-tag overdue';
+            late.textContent = 'Terlambat';
+            row.querySelector('.col-deadline').append(' ', late);
+        }
+        row.querySelector('.task-check').onchange = event => changeTask(task, event.target.checked);
+        row.querySelector('.edit-btn').onclick = () => startEdit(task);
+        row.querySelector('.delete-btn').onclick = async () => {
+            if (!confirm('Hapus tugas ini?')) return;
+            try { await api('api/tasks.php', 'DELETE', { id: task.id }); await refresh(); }
+            catch (error) { alert(error.message); }
+        };
+    });
 }
 function renderDeadlines() {
     const items = $('deadline-items');
@@ -150,8 +145,12 @@ function renderDeadlines() {
 }
 function render() {
     if (currentView === 'dashboard') renderDashboard();
-    if (currentView === 'tasks') renderTasks();
     if (currentView === 'deadlines') renderDeadlines();
+}
+// Setelah tambah/ubah/hapus: halaman Semua Tugas dimuat ulang supaya urutan & nomor halaman tetap benar.
+async function refresh() {
+    if (currentView === 'tasks') location.reload();
+    else await loadTasks();
 }
 async function loadTasks() {
     try {
@@ -191,17 +190,9 @@ if (taskForm) {
             taskDeadline.min = isoToday();
             $('save-task').textContent = 'Simpan Tugas';
             taskForm.classList.add('hidden');
-            await loadTasks();
+            await refresh();
         } catch (error) { alert(error.message); }
     };
-    document.querySelectorAll('.filter-btn').forEach(button => {
-        button.onclick = () => {
-            filter = button.dataset.filter;
-            document.querySelectorAll('.filter-btn').forEach(item =>
-                item.classList.toggle('active', item === button));
-            renderTasks();
-        };
-    });
 }
 function startEdit(task) {
     editingId = task.id;
@@ -227,4 +218,5 @@ if (academicForm) {
         } catch (error) { $('profile-message').textContent = error.message; }
     };
 }
-loadTasks();
+if (currentView === 'tasks') initTaskTable();
+else loadTasks();

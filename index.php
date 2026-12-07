@@ -14,6 +14,75 @@ if(!in_array($page,$allowed,true)) $page='dashboard';
 $initial=mb_strtoupper(mb_substr($u['name'],0,1));
 $titles=['dashboard'=>'Dashboard','tasks'=>'Semua Tugas','deadlines'=>'Deadline'];
 $descriptions=['dashboard'=>'Ringkasan aktivitas akademik dan produktivitasmu.','tasks'=>'Kelola seluruh tugas kuliahmu di satu tempat.','deadlines'=>'Pantau tenggat tugas dari yang paling dekat.'];
+
+if($page==='tasks') {
+    // ---------- Sorting + paging (gaya Larry Ullman) ----------
+    $perPage = 10;
+
+    // Whitelist kolom: nilai dari URL hanya dipakai sebagai kunci, yang masuk ke SQL selalu dari array ini.
+    $sortColumns = [
+        'judul'    => 'title',
+        'kategori' => 'category',
+        'deadline' => 'deadline',
+        'status'   => 'completed',
+    ];
+    $sort = $_GET['sort'] ?? 'deadline';
+    if (!is_string($sort) || !isset($sortColumns[$sort])) $sort = 'deadline';
+    $dir = ($_GET['dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+
+    // Filter status juga lewat whitelist.
+    $filters = ['all' => '', 'pending' => ' AND completed = 0', 'completed' => ' AND completed = 1'];
+    $filter = $_GET['filter'] ?? 'all';
+    if (!is_string($filter) || !isset($filters[$filter])) $filter = 'all';
+    $where = 'user_id = ?' . $filters[$filter];
+
+    // Hitung total baris dulu untuk menentukan jumlah halaman.
+    $count = $pdo->prepare("SELECT COUNT(*) FROM tasks WHERE $where");
+    $count->execute([$_SESSION['user_id']]);
+    $totalRows = (int)$count->fetchColumn();
+    $totalPages = max(1, (int)ceil($totalRows / $perPage));
+
+    // Nomor halaman dijepit ke rentang 1..$totalPages.
+    $currentPage = filter_var($_GET['hal'] ?? 1, FILTER_VALIDATE_INT) ?: 1;
+    $currentPage = min(max(1, $currentPage), $totalPages);
+    $start = ($currentPage - 1) * $perPage;
+
+    // Kolom kedua (deadline/id) bikin urutan stabil, jadi baris tidak lompat antarhalaman.
+    $orderBy = $sortColumns[$sort] . ' ' . strtoupper($dir);
+    if ($sort !== 'deadline') $orderBy .= ', deadline ASC';
+    $orderBy .= ', id ' . strtoupper($dir);
+
+    $q = $pdo->prepare("SELECT id, title, category, DATE_FORMAT(deadline, '%Y-%m-%d') deadline, completed
+        FROM tasks WHERE $where ORDER BY $orderBy LIMIT $start, $perPage");
+    $q->execute([$_SESSION['user_id']]);
+    $taskRows = $q->fetchAll();
+    $firstRow = $totalRows ? $start + 1 : 0;
+    $lastRow = $start + count($taskRows);
+
+    // Bikin URL halaman ini dengan parameter yang diganti seperlunya.
+    function tasks_url(array $change = []): string {
+        global $sort, $dir, $filter, $currentPage;
+        $params = array_merge(['page' => 'tasks', 'sort' => $sort, 'dir' => $dir, 'filter' => $filter, 'hal' => $currentPage], $change);
+        return 'index.php?' . http_build_query($params);
+    }
+    // Link judul kolom: klik kolom yang sama membalik arah, kolom lain mulai dari asc di halaman 1.
+    function sort_link(string $key, string $label): string {
+        global $sort, $dir;
+        $active = $sort === $key;
+        $nextDir = $active && $dir === 'asc' ? 'desc' : 'asc';
+        $arrow = $active ? ($dir === 'asc' ? '▲' : '▼') : '↕';
+        $aria = $active ? ($dir === 'asc' ? 'ascending' : 'descending') : 'none';
+        return '<th scope="col" aria-sort="' . $aria . '"><a class="sort-link' . ($active ? ' active' : '') . '" href="'
+            . htmlspecialchars(tasks_url(['sort' => $key, 'dir' => $nextDir, 'hal' => 1])) . '">'
+            . htmlspecialchars($label) . ' <span class="sort-arrow" aria-hidden="true">' . $arrow . '</span></a></th>';
+    }
+    function tanggal_indo(string $ymd): string {
+        $hari = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+        $bulan = [1=>'Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+        $t = DateTime::createFromFormat('!Y-m-d', $ymd);
+        return $hari[(int)$t->format('w')] . ', ' . (int)$t->format('j') . ' ' . $bulan[(int)$t->format('n')] . ' ' . $t->format('Y');
+    }
+}
 ?>
 <!doctype html>
 <html lang="id">
@@ -75,8 +144,53 @@ $descriptions=['dashboard'=>'Ringkasan aktivitas akademik dan produktivitasmu.',
 <label for="task-deadline">Deadline</label><input id="task-deadline" type="date" required>
 <div class="form-actions"><button type="button" id="cancel-form" class="secondary-btn">Batal</button><button id="save-task" class="primary-btn">Simpan Tugas</button></div>
 </form>
-<div class="filters"><button class="filter-btn active" data-filter="all">Semua</button><button class="filter-btn" data-filter="pending">Belum selesai</button><button class="filter-btn" data-filter="completed">Selesai</button></div>
-<div id="task-items" class="task-items"></div><p id="empty-state" class="empty-state">Belum ada tugas. Klik “Tambah Tugas” untuk mulai!</p>
+<div class="filters">
+<?php foreach(['all'=>'Semua','pending'=>'Belum selesai','completed'=>'Selesai'] as $key=>$label): ?>
+<a class="filter-btn <?=$filter===$key?'active':''?>" href="<?=htmlspecialchars(tasks_url(['filter'=>$key,'hal'=>1]))?>"><?=$label?></a>
+<?php endforeach; ?>
+</div>
+<?php if(!$taskRows): ?>
+<p class="empty-state"><?=$filter==='all'?'Belum ada tugas. Klik “Tambah Tugas” untuk mulai!':'Tidak ada tugas dengan status ini.'?></p>
+<?php else: ?>
+<div class="table-wrap">
+<table class="task-table">
+<thead><tr>
+<th scope="col" class="col-check"><span class="sr-only">Selesai</span></th>
+<?=sort_link('judul','Tugas')?>
+<?=sort_link('kategori','Mata kuliah')?>
+<?=sort_link('deadline','Deadline')?>
+<?=sort_link('status','Status')?>
+<th scope="col" class="col-actions"><span class="sr-only">Aksi</span></th>
+</tr></thead>
+<tbody>
+<?php foreach($taskRows as $t): $done=(int)$t['completed']===1; ?>
+<tr class="task-row<?=$done?' completed':''?>" data-id="<?=(int)$t['id']?>" data-title="<?=htmlspecialchars($t['title'])?>" data-category="<?=htmlspecialchars($t['category'])?>" data-deadline="<?=htmlspecialchars($t['deadline'])?>" data-completed="<?=$done?1:0?>">
+<td class="col-check"><input type="checkbox" class="task-check" aria-label="Tandai tugas selesai" <?=$done?'checked':''?>></td>
+<td class="col-title" data-label="Tugas"><strong><?=htmlspecialchars($t['title'])?></strong></td>
+<td data-label="Mata kuliah"><span class="category-tag"><?=htmlspecialchars($t['category'])?></span></td>
+<td data-label="Deadline" class="col-deadline"><?=tanggal_indo($t['deadline'])?></td>
+<td data-label="Status"><span class="status-tag<?=$done?' done':''?>"><?=$done?'Selesai':'Belum selesai'?></span></td>
+<td class="col-actions"><div class="task-actions"><button type="button" class="edit-btn"><iconify-icon icon="solar:pen-2-linear" aria-hidden="true"></iconify-icon>Edit</button><button type="button" class="delete-btn" aria-label="Hapus tugas"><iconify-icon icon="solar:trash-bin-minimalistic-linear" aria-hidden="true"></iconify-icon></button></div></td>
+</tr>
+<?php endforeach; ?>
+</tbody>
+</table>
+</div>
+<?php endif; ?>
+<?php if($totalRows>0): ?>
+<div class="pager-bar">
+<p class="pager-info">Menampilkan <?=$firstRow?>–<?=$lastRow?> dari <?=$totalRows?> tugas</p>
+<?php if($totalPages>1): ?>
+<nav class="pager" aria-label="Halaman">
+<?php if($currentPage>1): ?><a class="pager-btn" href="<?=htmlspecialchars(tasks_url(['hal'=>$currentPage-1]))?>">‹ Sebelumnya</a><?php else: ?><span class="pager-btn disabled">‹ Sebelumnya</span><?php endif; ?>
+<?php for($i=1;$i<=$totalPages;$i++): ?>
+<?php if($i===$currentPage): ?><span class="pager-num current" aria-current="page"><?=$i?></span><?php else: ?><a class="pager-num" href="<?=htmlspecialchars(tasks_url(['hal'=>$i]))?>"><?=$i?></a><?php endif; ?>
+<?php endfor; ?>
+<?php if($currentPage<$totalPages): ?><a class="pager-btn" href="<?=htmlspecialchars(tasks_url(['hal'=>$currentPage+1]))?>">Berikutnya ›</a><?php else: ?><span class="pager-btn disabled">Berikutnya ›</span><?php endif; ?>
+</nav>
+<?php endif; ?>
+</div>
+<?php endif; ?>
 </section>
 
 <?php else: ?>
