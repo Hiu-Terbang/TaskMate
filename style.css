@@ -161,6 +161,37 @@ iconify-icon{display:inline-block;width:1em;height:1em;vertical-align:-.125em}
 .delete-btn{width:34px;color:var(--terra);font-size:16px}
 .delete-btn:hover{background:var(--terra);border-color:var(--terra);color:#fff}
 .empty-state{text-align:center;color:var(--soft);font-size:13px;padding:28px 10px}
+
+/* ---------- tabel Semua Tugas: sorting + paging ---------- */
+.filter-btn{text-decoration:none;display:inline-flex;align-items:center}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.table-wrap{margin-top:16px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:rgba(255,253,248,.55)}
+.task-table{width:100%;border-collapse:collapse}
+.task-table th{text-align:left;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;color:var(--soft);padding:14px 14px;border-bottom:1px solid var(--line);background:rgba(242,238,229,.6);white-space:nowrap}
+.sort-link{color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:color .2s}
+.sort-link:hover{color:var(--ink)}
+.sort-link.active{color:var(--forest)}
+.sort-arrow{font-size:9px;letter-spacing:0;opacity:.45}
+.sort-link.active .sort-arrow{opacity:1;color:var(--terra)}
+.task-table td{padding:14px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:13px}
+.task-table tbody tr:last-child td{border-bottom:0}
+.task-row{transition:background .2s}
+.task-row:hover{background:rgba(255,253,248,.95)}
+.task-table .col-check{width:44px;padding-right:0}
+.task-table .col-check .task-check{margin:0}
+.col-title strong{font-weight:600;font-size:14px}
+.task-row.completed .col-title strong{text-decoration:line-through;color:var(--soft)}
+.col-deadline{color:var(--muted);font-size:12.5px}
+.col-deadline .deadline-tag{margin-left:4px;font-size:10.5px}
+.task-table .col-actions{width:1%;white-space:nowrap}
+.task-table .task-actions{justify-content:flex-end}
+.pager-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:16px}
+.pager-info{margin:0;color:var(--muted);font-size:12.5px}
+.pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pager-btn,.pager-num{height:34px;min-width:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,253,248,.85);display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:500;color:var(--ink);text-decoration:none;transition:.2s}
+a.pager-btn:hover,a.pager-num:hover{border-color:var(--sage);background:rgba(142,156,117,.15)}
+.pager-num.current{background:var(--ink);border-color:var(--ink);color:#F2EEE5}
+.pager-btn.disabled{color:var(--soft);opacity:.55;cursor:default}
 footer{text-align:center;color:var(--soft);font-size:11.5px;padding:28px 0 6px}
 
 /* ---------- halaman auth ---------- */
@@ -233,6 +264,20 @@ footer{text-align:center;color:var(--soft);font-size:11.5px;padding:28px 0 6px}
   .task-item{padding:14px 12px;gap:10px}
   .task-actions{flex-direction:column}
   .task-content h3{overflow-wrap:anywhere}
+  /* tabel jadi kartu di layar HP */
+  .table-wrap{border:0;background:none;border-radius:0}
+  .task-table thead{display:flex;flex-wrap:wrap;gap:4px}
+  .task-table thead tr{display:flex;flex-wrap:wrap;gap:6px}
+  .task-table th{border:1px solid var(--line);border-radius:999px;padding:7px 12px;letter-spacing:.08em}
+  .task-table th.col-check,.task-table th.col-actions{display:none}
+  .task-table tbody{display:grid;gap:10px;margin-top:12px}
+  .task-row{display:grid;grid-template-columns:28px 1fr auto;gap:6px 10px;border:1px solid var(--line);border-radius:18px;padding:14px 12px;background:rgba(255,253,248,.6)}
+  .task-table td{border:0;padding:0;font-size:12.5px}
+  .task-table td.col-check{grid-row:1/span 4;width:auto}
+  .task-table td.col-actions{grid-column:3;grid-row:1/span 4;width:auto}
+  .task-table td.col-title{overflow-wrap:anywhere}
+  .task-table td:not(.col-check):not(.col-actions){grid-column:2}
+  .pager-bar{flex-direction:column;align-items:flex-start}
   .auth-card{padding:30px 24px}
   .auth-card h1{font-size:34px}
 }
