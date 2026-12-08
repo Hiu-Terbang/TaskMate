@@ -276,6 +276,8 @@ if (academicForm) {
             $('semester-display').textContent = 'Semester ' + semester;
             $('year-display').textContent = 'Tahun Akademik ' + academic_year;
             $('profile-message').textContent = 'Tersimpan!';
+            // Ganti semester = ganti tampilan: statistik, tugas terdekat, dan pengingat ikut semester baru.
+            await loadTasks();
         } catch (error) { $('profile-message').textContent = error.message; }
     };
 }
