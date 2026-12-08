@@ -204,8 +204,9 @@ function notifyDeadlines(info, force) {
 
 function render() {
     renderReminder();
-    if (currentView === 'dashboard') renderDashboard();
-    if (currentView === 'deadlines') renderDeadlines();
+    // Cek elemennya ada dulu, biar tidak error kalau HTML dan JS beda versi.
+    if (currentView === 'dashboard' && $('dashboard-upcoming')) renderDashboard();
+    if (currentView === 'deadlines' && $('deadline-items')) renderDeadlines();
 }
 // Setelah tambah/ubah/hapus: halaman Semua Tugas dimuat ulang supaya urutan & nomor halaman tetap benar.
 async function refresh() {

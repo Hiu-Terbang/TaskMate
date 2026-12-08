@@ -89,9 +89,9 @@ if($page==='tasks') {
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=htmlspecialchars($titles[$page])?> - TaskMate</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="style.css?v=<?=filemtime(__DIR__.'/style.css')?>">
 <script src="https://cdn.jsdelivr.net/npm/iconify-icon@2.1.0/dist/iconify-icon.min.js"></script>
-<script src="script.js" defer></script><script src="ui.js" defer></script>
+<script src="script.js?v=<?=filemtime(__DIR__.'/script.js')?>" defer></script><script src="ui.js?v=<?=filemtime(__DIR__.'/ui.js')?>" defer></script>
 </head>
 <body data-view="<?=htmlspecialchars($page)?>">
 <div class="app">
