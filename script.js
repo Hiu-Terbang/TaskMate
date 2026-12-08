@@ -204,8 +204,9 @@ function notifyDeadlines(info, force) {
 
 function render() {
     renderReminder();
-    if (currentView === 'dashboard') renderDashboard();
-    if (currentView === 'deadlines') renderDeadlines();
+    // Cek elemennya ada dulu, biar tidak error kalau HTML dan JS beda versi.
+    if (currentView === 'dashboard' && $('dashboard-upcoming')) renderDashboard();
+    if (currentView === 'deadlines' && $('deadline-items')) renderDeadlines();
 }
 // Setelah tambah/ubah/hapus: halaman Semua Tugas dimuat ulang supaya urutan & nomor halaman tetap benar.
 async function refresh() {
@@ -275,6 +276,8 @@ if (academicForm) {
             $('semester-display').textContent = 'Semester ' + semester;
             $('year-display').textContent = 'Tahun Akademik ' + academic_year;
             $('profile-message').textContent = 'Tersimpan!';
+            // Ganti semester = ganti tampilan: statistik, tugas terdekat, dan pengingat ikut semester baru.
+            await loadTasks();
         } catch (error) { $('profile-message').textContent = error.message; }
     };
 }

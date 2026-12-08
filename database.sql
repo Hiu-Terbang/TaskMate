@@ -11,10 +11,12 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS tasks (
  id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL,
  title VARCHAR(120) NOT NULL, category VARCHAR(60) NOT NULL,
+ semester TINYINT UNSIGNED NULL DEFAULT NULL,
  deadline DATE NOT NULL, completed TINYINT(1) NOT NULL DEFAULT 0,
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
- INDEX (user_id, deadline)
+ INDEX (user_id, deadline),
+ INDEX idx_tasks_user_semester (user_id, semester)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS password_resets (
  id INT AUTO_INCREMENT PRIMARY KEY,

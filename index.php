@@ -2,6 +2,7 @@
 require 'config/database.php';
 require 'config/auth.php';
 require_login();
+require 'config/semester.php';
 
 $q=$pdo->prepare('SELECT name,semester,academic_year FROM users WHERE id=?');
 $q->execute([$_SESSION['user_id']]);
@@ -34,11 +35,14 @@ if($page==='tasks') {
     $filters = ['all' => '', 'pending' => ' AND completed = 0', 'completed' => ' AND completed = 1'];
     $filter = $_GET['filter'] ?? 'all';
     if (!is_string($filter) || !isset($filters[$filter])) $filter = 'all';
-    $where = 'user_id = ?' . $filters[$filter];
+    // Hanya tugas semester aktif (kosong kalau kolom semester belum ada di database).
+    [$semWhere, $semParams] = semester_where($pdo, (int)$_SESSION['user_id']);
+    $where = 'user_id = ?' . $filters[$filter] . $semWhere;
+    $whereParams = array_merge([$_SESSION['user_id']], $semParams);
 
     // Hitung total baris dulu untuk menentukan jumlah halaman.
     $count = $pdo->prepare("SELECT COUNT(*) FROM tasks WHERE $where");
-    $count->execute([$_SESSION['user_id']]);
+    $count->execute($whereParams);
     $totalRows = (int)$count->fetchColumn();
     $totalPages = max(1, (int)ceil($totalRows / $perPage));
 
@@ -54,7 +58,7 @@ if($page==='tasks') {
 
     $q = $pdo->prepare("SELECT id, title, category, DATE_FORMAT(deadline, '%Y-%m-%d') deadline, completed
         FROM tasks WHERE $where ORDER BY $orderBy LIMIT $start, $perPage");
-    $q->execute([$_SESSION['user_id']]);
+    $q->execute($whereParams);
     $taskRows = $q->fetchAll();
     $firstRow = $totalRows ? $start + 1 : 0;
     $lastRow = $start + count($taskRows);
@@ -89,9 +93,9 @@ if($page==='tasks') {
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=htmlspecialchars($titles[$page])?> - TaskMate</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap"><link rel="stylesheet" href="style.css?v=<?=filemtime(__DIR__.'/style.css')?>">
 <script src="https://cdn.jsdelivr.net/npm/iconify-icon@2.1.0/dist/iconify-icon.min.js"></script>
-<script src="script.js" defer></script><script src="ui.js" defer></script>
+<script src="script.js?v=<?=filemtime(__DIR__.'/script.js')?>" defer></script><script src="ui.js?v=<?=filemtime(__DIR__.'/ui.js')?>" defer></script>
 </head>
 <body data-view="<?=htmlspecialchars($page)?>">
 <div class="app">
@@ -146,7 +150,7 @@ if($page==='tasks') {
 
 <?php elseif($page==='tasks'): ?>
 <section class="task-panel page-panel grad-border reveal">
-<div class="section-heading"><div><h2 class="split">Daftar Semua Tugas</h2><p>Tambah, ubah, dan pantau status tugasmu.</p></div><button id="open-form" class="primary-btn"><iconify-icon icon="solar:add-circle-linear" aria-hidden="true"></iconify-icon>Tambah Tugas</button></div>
+<div class="section-heading"><div><h2 class="split">Daftar Semua Tugas</h2><p>Tambah, ubah, dan pantau status tugasmu<?=semester_ready($pdo)?' di Semester '.(int)$u['semester']:''?>.</p></div><button id="open-form" class="primary-btn"><iconify-icon icon="solar:add-circle-linear" aria-hidden="true"></iconify-icon>Tambah Tugas</button></div>
 <form id="task-form" class="task-form hidden">
 <label for="task-title">Nama tugas</label><input id="task-title" required maxlength="120" placeholder="Contoh: Makalah basis data">
 <label for="task-category">Mata kuliah / kategori</label><input id="task-category" required maxlength="60" placeholder="Contoh: Sistem Basis Data">
